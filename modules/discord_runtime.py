@@ -80,7 +80,22 @@ def restart_bot(folder: Path) -> tuple[bool, str]:
         if not stopped:
             return False, message
         import time
-        time.sleep(1)
+        deadline = time.monotonic() + 8
+        pid_file = _pid_file(folder)
+        while time.monotonic() < deadline:
+            try:
+                old_pid = int(pid_file.read_text(encoding="ascii").strip())
+            except (OSError, ValueError):
+                break
+            if not _pid_alive(old_pid, folder):
+                try:
+                    pid_file.unlink()
+                except OSError:
+                    pass
+                break
+            time.sleep(0.25)
+        else:
+            return False, "o processo antigo não encerrou dentro do tempo esperado"
     return start_bot(folder)
 
 def start_bot(folder: Path) -> tuple[bool, str]:
