@@ -257,7 +257,8 @@ client.run(TOKEN)
 def _write_project(folder, config):
     folder.mkdir(parents=True, exist_ok=True)
     _save(folder / "bot.json", config)
-    (folder / "bot.py").write_text(_bot_source(config), encoding="utf-8")
+    if not config.get("manual_code", False):
+        (folder / "bot.py").write_text(_bot_source(config), encoding="utf-8")
     (folder / "requirements.txt").write_text("discord.py>=2.4,<3\npython-dotenv>=1.0,<2\n", encoding="utf-8")
     env_file = folder / ".env"
     if not env_file.exists():
@@ -454,7 +455,10 @@ def _edit_code(folder):
         shutil.copy2(source, backup)
         subprocess.run([editor, str(source)], check=False)
         compile(source.read_text(encoding="utf-8"), str(source), "exec")
-        _notice("Code Lab", "Código salvo e sintaxe Python válida. Backup: " + str(backup))
+        config = _load(folder / "bot.json")
+        config["manual_code"] = True
+        _save(folder / "bot.json", config)
+        _notice("Code Lab", "Código salvo e sintaxe Python válida. O gerador preservará seu código manual. Backup: " + str(backup))
     except (OSError, SyntaxError) as error:
         _notice("Code Lab • Erro", str(error) + "\nO backup anterior foi preservado.")
 
