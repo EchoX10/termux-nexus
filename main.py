@@ -875,11 +875,11 @@ def update_nexus(cfg):
             "2": "feature/discord-studio-upgrade"
         }.get(selected)
         if target_branch is None:
-            print("\\nOpção inválida. Atualização cancelada.")
+            print("\nOpção inválida. Atualização cancelada.")
             pause()
             return
         if target_branch != branch:
-            print(f"\\nPara atualizar pelo canal escolhido, primeiro troque para:")
+            print(f"\nPara atualizar pelo canal escolhido, primeiro troque para:")
             print(f"git -C {repo} switch {target_branch}")
             print("Nenhum arquivo foi alterado.")
             pause()
@@ -954,7 +954,7 @@ def update_nexus(cfg):
             print("\nBaixando atualização...\n")
             git("pull", "--ff-only", "origin", target_branch)
             local = git("rev-parse", "HEAD")
-            remote = git("rev-parse", "origin/main")
+            remote = git("rev-parse", f"origin/{target_branch}")
             if local != remote:
                 raise RuntimeError("O repositório não chegou à versão esperada.")
         else:
