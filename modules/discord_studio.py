@@ -474,7 +474,11 @@ def _edit_code(folder):
         _save(folder / "bot.json", config)
         _notice("Code Lab", "Código salvo e sintaxe Python válida. O gerador preservará seu código manual. Backup: " + str(backup))
     except (OSError, SyntaxError) as error:
-        _notice("Code Lab • Erro", str(error) + "\nO backup anterior foi preservado.")
+        try:
+            shutil.copy2(backup, source)
+        except OSError:
+            pass
+        _notice("Code Lab • Erro", str(error) + "\nO arquivo anterior foi restaurado do backup.")
 
 
 def _show_logs(folder):
