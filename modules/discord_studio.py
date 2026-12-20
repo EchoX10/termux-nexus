@@ -10,6 +10,9 @@ from pathlib import Path
 from urllib.parse import urlencode
 
 import getpass
+import shutil
+
+from modules.discord_runtime import bot_status, start_bot, stop_bot
 
 ROOT = Path.home() / "NexusDiscordBots"
 RESET = "\033[0m"
@@ -420,19 +423,51 @@ def _invite(folder, config):
 
 
 def _run_bot(folder):
-    _write_project(folder, _load(folder / "bot.json"))
-    env_file = folder / ".env"
-    if not env_file.exists() or "DISCORD_BOT_TOKEN=" not in env_file.read_text(encoding="utf-8"):
-        _notice("Token ausente", "Abra Configurar bot e adicione o token privado.")
+    if not _confirm("Iniciar bot", "O bot será iniciado em segundo plano. Continuar?"):
         return
-    if not _confirm("Iniciar bot", "O bot será iniciado no Termux. Use Ctrl+C para parar. Continuar?"):
+    ok, message = start_bot(folder)
+    _notice("NEXUS Bot Manager", message if ok else "Não foi possível iniciar: " + message)
+
+
+def _toggle_autostart(folder):
+    config = _load(folder / "bot.json")
+    config["auto_start"] = not bool(config.get("auto_start", False))
+    _save(folder / "bot.json", config)
+    state = "ATIVADA" if config["auto_start"] else "DESATIVADA"
+    _notice("Inicialização automática", "Inicialização automática " + state + " para este bot.")
+
+
+def _edit_code(folder):
+    source = folder / "bot.py"
+    if not source.exists():
+        _notice("Arquivo ausente", "Gere os arquivos do projeto primeiro.")
         return
-    print(CYAN + "\nNEXUS • Instalando dependências do projeto...\n" + RESET)
+    editor = shutil.which("nano") or shutil.which("vim")
+    if not editor:
+        _notice("Editor não encontrado", "Instale o Nano com: pkg install nano")
+        return
+    from datetime import datetime
+    backup_dir = folder / "backups"
+    backup_dir.mkdir(exist_ok=True)
+    backup = backup_dir / ("bot-" + datetime.now().strftime("%Y%m%d-%H%M%S") + ".py")
     try:
-        subprocess.run([sys.executable, "-m", "pip", "install", "-r", "requirements.txt"], cwd=str(folder), check=True)
-        subprocess.run([sys.executable, "bot.py"], cwd=str(folder), check=False)
-    except subprocess.CalledProcessError as error:
-        _notice("Falha", "Não foi possível instalar as dependências:\n" + str(error))
+        shutil.copy2(source, backup)
+        subprocess.run([editor, str(source)], check=False)
+        compile(source.read_text(encoding="utf-8"), str(source), "exec")
+        _notice("Code Lab", "Código salvo e sintaxe Python válida. Backup: " + str(backup))
+    except (OSError, SyntaxError) as error:
+        _notice("Code Lab • Erro", str(error) + "\nO backup anterior foi preservado.")
+
+
+def _show_logs(folder):
+    log = folder / "runtime.log"
+    if not log.exists():
+        _notice("Live Console", "Ainda não existem logs para este bot.")
+        return
+    try:
+        subprocess.run([shutil.which("less") or "cat", str(log)], check=False)
+    except OSError as error:
+        _notice("Live Console", str(error))
 
 
 def _manage_bot():
@@ -446,7 +481,12 @@ def _manage_bot():
             [
                 ("configure", "Configurar bot"),
                 ("generate", "Gerar/atualizar arquivos"),
-                ("run", "Iniciar bot"),
+                ("run", "Iniciar bot em segundo plano"),
+                ("stop", "Parar bot"),
+                ("autostart", "Alternar inicialização automática"),
+                ("edit", "Code Lab • Editar bot.py"),
+                ("logs", "Live Console • Ver logs"),
+                ("status", "Ver estado do bot"),
                 ("invite", "Gerar link de convite"),
                 ("back", "Voltar"),
             ],
@@ -461,6 +501,18 @@ def _manage_bot():
             _notice("Arquivos atualizados", f"Arquivos gerados em:\n{folder}")
         elif choice == "run":
             _run_bot(folder)
+        elif choice == "stop":
+            ok, message = stop_bot(folder)
+            _notice("Bot Manager", message)
+        elif choice == "autostart":
+            _toggle_autostart(folder)
+        elif choice == "edit":
+            _edit_code(folder)
+        elif choice == "logs":
+            _show_logs(folder)
+        elif choice == "status":
+            _notice("Bot Monitor", "Estado do processo: " + bot_status(folder).upper() + "
+A conexão com o Discord pode ser confirmada nos logs.")
         elif choice == "invite":
             _invite(folder, config)
 
@@ -479,6 +531,7 @@ def run(cfg=None):
         print("  [1] Criar novo bot")
         print("  [2] Meus bots / Gerenciar")
         print("  [3] Abrir pasta dos projetos")
+        print("  [4] Iniciar todos os bots com Auto Startup")
         print("  [0] Voltar ao NEXUS\n")
         choice = _choose(
             "NEXUS Discord Bot Studio",
@@ -487,6 +540,7 @@ def run(cfg=None):
                 ("create", "Criar novo bot"),
                 ("manage", "Meus bots / Gerenciar"),
                 ("folder", "Abrir pasta dos projetos"),
+                ("startup", "Iniciar bots configurados para Auto Startup"),
                 ("back", "Voltar ao NEXUS"),
             ],
         )
