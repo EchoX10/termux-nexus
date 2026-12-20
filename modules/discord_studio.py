@@ -511,8 +511,7 @@ def _manage_bot():
         elif choice == "logs":
             _show_logs(folder)
         elif choice == "status":
-            _notice("Bot Monitor", "Estado do processo: " + bot_status(folder).upper() + "
-A conexão com o Discord pode ser confirmada nos logs.")
+            _notice("Bot Monitor", "Estado do processo: " + bot_status(folder).upper() + "\nA conexão com o Discord pode ser confirmada nos logs.")
         elif choice == "invite":
             _invite(folder, config)
 
@@ -553,3 +552,8 @@ def run(cfg=None):
         elif choice == "folder":
             subprocess.run(["termux-open", str(ROOT)], check=False)
             _notice("Pasta dos projetos", str(ROOT) + "\nSe termux-open não estiver disponível, abra esse caminho no gerenciador de arquivos.")
+        elif choice == "startup":
+            from modules.discord_runtime import start_autobots, notify_startup
+            results = start_autobots()
+            notify_startup(results)
+            _notice("Auto Startup", "\n".join(name + ": " + message for name, ok, message in results) if results else "Nenhum bot está marcado para iniciar automaticamente.")
