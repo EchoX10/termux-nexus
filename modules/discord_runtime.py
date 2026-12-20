@@ -53,6 +53,36 @@ def bot_status(folder: Path) -> str:
     return "stopped"
 
 
+
+def install_dependencies(folder: Path) -> tuple[bool, str]:
+    requirements = folder / "requirements.txt"
+    if not requirements.is_file():
+        return False, "requirements.txt não encontrado; gere os arquivos do projeto."
+    try:
+        result = subprocess.run(
+            [sys.executable, "-m", "pip", "install", "-r", str(requirements)],
+            cwd=str(folder),
+            text=True,
+            capture_output=True,
+            timeout=300,
+        )
+        if result.returncode != 0:
+            details = (result.stderr or result.stdout or "erro desconhecido").strip()
+            return False, details[-1200:]
+        return True, "dependências instaladas/atualizadas"
+    except (OSError, subprocess.TimeoutExpired) as error:
+        return False, str(error)
+
+
+def restart_bot(folder: Path) -> tuple[bool, str]:
+    if bot_status(folder) == "running":
+        stopped, message = stop_bot(folder)
+        if not stopped:
+            return False, message
+        import time
+        time.sleep(1)
+    return start_bot(folder)
+
 def start_bot(folder: Path) -> tuple[bool, str]:
     if bot_status(folder) == "running":
         return True, "já estava iniciado"
