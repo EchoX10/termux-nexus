@@ -12,7 +12,7 @@ from urllib.parse import urlencode
 import getpass
 import shutil
 
-from modules.discord_runtime import bot_status, start_bot, stop_bot
+from modules.discord_runtime import bot_status, start_bot, stop_bot, restart_bot, install_dependencies
 
 ROOT = Path.home() / "NexusDiscordBots"
 RESET = "\033[0m"
@@ -267,7 +267,14 @@ def _write_project(folder, config):
         env_file.chmod(0o600)
     except OSError:
         pass
-    (folder / ".gitignore").write_text(".env\n__pycache__/\n*.pyc\n", encoding="utf-8")
+    ignore_file = folder / ".gitignore"
+    existing = ignore_file.read_text(encoding="utf-8") if ignore_file.exists() else ""
+    required = [".env", "__pycache__/", "*.pyc", "runtime.log", "backups/"]
+    lines = existing.splitlines()
+    for pattern in required:
+        if pattern not in lines:
+            lines.append(pattern)
+    ignore_file.write_text("\n".join(lines).rstrip() + "\n", encoding="utf-8")
 
 
 def _create_bot():
@@ -378,8 +385,8 @@ def _configure_bot(folder):
         elif choice == "add_command":
             name = _ask("Novo comando", "Nome sem barra, usando letras, números ou _:") or ""
             name = re.sub(r"[^a-z0-9_]", "", name.lower())[:32]
-            if not name:
-                _notice("Nome inválido", "Escolha um nome simples, como regras ou redes.")
+            if not name or name in ("ping", "ajuda", "limpar", "ticket"):
+                _notice("Nome inválido", "Escolha outro nome. ping, ajuda, limpar e ticket são nomes reservados.")
                 continue
             if any(c.get("name") == name for c in config.get("commands", [])):
                 _notice("Já existe", "Esse comando já está cadastrado.")
@@ -427,6 +434,13 @@ def _run_bot(folder):
     if not _confirm("Iniciar bot", "O bot será iniciado em segundo plano. Continuar?"):
         return
     ok, message = start_bot(folder)
+    if not ok and "dependências ausentes" in message:
+        if _confirm("Dependências", "Este projeto ainda precisa instalar as bibliotecas. Instalar agora?"):
+            installed, detail = install_dependencies(folder)
+            if installed:
+                ok, message = start_bot(folder)
+            else:
+                message = "Falha ao instalar dependências: " + detail
     _notice("NEXUS Bot Manager", message if ok else "Não foi possível iniciar: " + message)
 
 
@@ -487,6 +501,8 @@ def _manage_bot():
                 ("generate", "Gerar/atualizar arquivos"),
                 ("run", "Iniciar bot em segundo plano"),
                 ("stop", "Parar bot"),
+                ("restart", "Reiniciar bot"),
+                ("dependencies", "Instalar/atualizar dependências"),
                 ("autostart", "Alternar inicialização automática"),
                 ("edit", "Code Lab • Editar bot.py"),
                 ("logs", "Live Console • Ver logs"),
@@ -508,6 +524,12 @@ def _manage_bot():
         elif choice == "stop":
             ok, message = stop_bot(folder)
             _notice("Bot Manager", message)
+        elif choice == "restart":
+            ok, message = restart_bot(folder)
+            _notice("Bot Manager", message if ok else "Falha ao reiniciar: " + message)
+        elif choice == "dependencies":
+            ok, message = install_dependencies(folder)
+            _notice("Dependency Manager", message if ok else "Falha: " + message)
         elif choice == "autostart":
             _toggle_autostart(folder)
         elif choice == "edit":
