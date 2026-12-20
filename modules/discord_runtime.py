@@ -34,8 +34,10 @@ def _log_file(folder: Path) -> Path:
 def _pid_alive(pid: int) -> bool:
     try:
         os.kill(pid, 0)
-        return True
-    except (OSError, ProcessLookupError):
+        command_line = Path("/proc") / str(pid) / "cmdline"
+        command = command_line.read_bytes().replace(b"\\x00", b" ").decode("utf-8", "ignore")
+        return "bot.py" in command and "NexusDiscordBots" in command
+    except (OSError, ProcessLookupError, ValueError):
         return False
 
 
@@ -60,6 +62,12 @@ def start_bot(folder: Path) -> tuple[bool, str]:
         return False, "arquivo bot.py não encontrado"
     if not _read_token(folder):
         return False, "token não configurado"
+    try:
+        import importlib.util
+        if importlib.util.find_spec("discord") is None or importlib.util.find_spec("dotenv") is None:
+            return False, "dependências ausentes; instale com pip install -r requirements.txt"
+    except (ImportError, ValueError):
+        return False, "não foi possível verificar as dependências Python"
     RUNTIME.mkdir(parents=True, exist_ok=True)
     log = _log_file(folder)
     try:
