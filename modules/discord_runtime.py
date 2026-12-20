@@ -31,22 +31,20 @@ def _log_file(folder: Path) -> Path:
     return folder / "runtime.log"
 
 
-def _pid_alive(pid: int) -> bool:
+def _pid_alive(pid: int, folder: Path) -> bool:
     try:
         os.kill(pid, 0)
-        command_line = Path("/proc") / str(pid) / "cmdline"
-        command = command_line.read_bytes().replace(b"\\x00", b" ").decode("utf-8", "ignore")
-        return "bot.py" in command and "NexusDiscordBots" in command
+        process_cwd = (Path("/proc") / str(pid) / "cwd").resolve()
+        return process_cwd == folder.resolve()
     except (OSError, ProcessLookupError, ValueError):
         return False
-
 
 def bot_status(folder: Path) -> str:
     try:
         pid = int(_pid_file(folder).read_text(encoding="ascii").strip())
     except (OSError, ValueError):
         return "stopped"
-    if _pid_alive(pid):
+    if _pid_alive(pid, folder):
         return "running"
     try:
         _pid_file(folder).unlink()
