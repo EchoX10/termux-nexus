@@ -857,9 +857,31 @@ def update_nexus(cfg):
 
     try:
         branch = git("branch", "--show-current")
-        if branch != "main":
-            print(f"Branch atual: {branch}")
-            print("O atualizador precisa estar na branch main.")
+        supported_branches = ("main", "feature/discord-studio-upgrade")
+        if branch not in supported_branches:
+            print(f"Branch atual: {branch or '(desanexada)'}")
+            print("Branches aceitas: main e feature/discord-studio-upgrade.")
+            print("Entre em uma dessas branches antes de atualizar.")
+            pause()
+            return
+
+        print("CANAL DE ATUALIZAÇÃO")
+        print("[1] Estável • main")
+        print("[2] Testes • feature/discord-studio-upgrade")
+        print(f"\nBranch atual: {branch}")
+        selected = live_input("Escolha o canal [1/2] > ", cfg).strip()
+        target_branch = {
+            "1": "main",
+            "2": "feature/discord-studio-upgrade"
+        }.get(selected)
+        if target_branch is None:
+            print("\\nOpção inválida. Atualização cancelada.")
+            pause()
+            return
+        if target_branch != branch:
+            print(f"\\nPara atualizar pelo canal escolhido, primeiro troque para:")
+            print(f"git -C {repo} switch {target_branch}")
+            print("Nenhum arquivo foi alterado.")
             pause()
             return
 
@@ -890,9 +912,9 @@ def update_nexus(cfg):
         git("fetch", "--prune", "origin")
 
         local = git("rev-parse", "HEAD")
-        remote = git("rev-parse", "origin/main")
+        remote = git("rev-parse", f"origin/{target_branch}")
         relation = git(
-            "rev-list", "--left-right", "--count", "HEAD...origin/main"
+            "rev-list", "--left-right", "--count", f"HEAD...origin/{target_branch}"
         )
         ahead, behind = map(int, relation.split())
 
@@ -930,7 +952,7 @@ def update_nexus(cfg):
                 pause()
                 return
             print("\nBaixando atualização...\n")
-            git("pull", "--ff-only", "origin", "main")
+            git("pull", "--ff-only", "origin", target_branch)
             local = git("rev-parse", "HEAD")
             remote = git("rev-parse", "origin/main")
             if local != remote:
