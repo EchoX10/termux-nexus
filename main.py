@@ -967,6 +967,17 @@ def update_nexus(cfg):
 def main():
     cfg = load_config()
 
+    # Iniciar em segundo plano somente os bots marcados no Discord Studio.
+    try:
+        from modules.discord_runtime import start_autobots, notify_startup
+        startup_results = start_autobots()
+        if startup_results:
+            notify_startup(startup_results)
+            for bot_name, ok, message in startup_results:
+                log_event("Discord Auto Startup: " + bot_name + " — " + message)
+    except Exception as error:
+        log_event("Discord Auto Startup falhou: " + str(error))
+
     import sys
 
     if len(sys.argv) > 1 and sys.argv[1] == "config":
