@@ -37,6 +37,15 @@ bash install.sh
 - **NEXUS Discord Bot Studio:** construtor guiado no próprio Termux, com modelos, mensagens automáticas, comandos personalizados, moderação básica, tickets privados, geração de arquivos e link OAuth2 de convite. Os tokens ficam no `.env` local, fora do Git.
 - Instalador com backup dos arquivos de inicialização e módulos em `$PREFIX/lib/termux-nexus/modules`.
 
+
+- **NEXUS Plugin Hub:** catálogo remoto HTTPS, importação de pacotes ZIP, ativação/desativação, configurações por plugin, dependências, inspeção, atualização e backups. Plugins não são executados automaticamente.
+
+## NEXUS Plugin Hub
+
+Abra **[11] NEXUS Plugin Hub** na central de controle. Você pode importar um pacote ZIP local, consultar um catálogo JSON hospedado em HTTPS, ativar/desativar extensões, editar configurações JSON, instalar dependências com confirmação, inspecionar manifestos, atualizar, remover e criar backups.
+
+O formato de pacote e o modelo de catálogo estão em [docs/plugin-hub.md](docs/plugin-hub.md). A instalação não executa o código. A execução manual exige ativação e confirmação, mas **não é isolada**: um plugin executado tem as permissões do Termux. Instale apenas código de fontes confiáveis e revise os arquivos antes de executar.
+
 ## Comandos do Command Center
 
 ```text
