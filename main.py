@@ -31,6 +31,7 @@ from modules.editor import run as editor_menu
 from modules.themes import run as themes_menu
 from modules.discord_studio import run as discord_studio_menu
 from modules.choice_world import run as choice_world_menu
+from modules.plugin_hub import run as plugin_hub_menu
 
 HOME = Path.home()
 CONFIG_DIR = Path(os.environ.get("XDG_CONFIG_HOME", HOME / ".config")) / "termux-nexus"
@@ -813,6 +814,7 @@ def update_nexus(cfg):
     )
     installed_file = prefix / "bin" / "termux-nexus"
     source_file = repo / "main.py"
+    stash_ref = None
 
     print("ATUALIZADOR DO TERMUX NEXUS\n")
 
@@ -830,51 +832,101 @@ def update_nexus(cfg):
             capture_output=True
         ).stdout.strip()
 
+    def restore_local_changes():
+        nonlocal stash_ref
+        if not stash_ref:
+            return True
+        result = subprocess.run(
+            ["git", "-C", str(repo), "stash", "apply", stash_ref],
+            text=True,
+            capture_output=True
+        )
+        if result.returncode != 0:
+            print("\nATENÇÃO: algumas alterações locais não puderam ser reaplicadas automaticamente.")
+            print("Elas continuam protegidas no Git stash. Não execute git stash drop.")
+            print("Backup: " + stash_ref)
+            if result.stderr:
+                print(result.stderr.strip())
+            return False
+        subprocess.run(
+            ["git", "-C", str(repo), "stash", "drop", "stash@{0}"],
+            text=True,
+            capture_output=True
+        )
+        stash_ref = None
+        return True
+
     try:
-        # Confirmar a branch atual.
         branch = git("branch", "--show-current")
-
-        if branch != "main":
-            print(f"Branch atual: {branch}")
-            print("O atualizador precisa estar na branch main.")
+        supported_branches = ("main", "feature/discord-studio-upgrade")
+        if branch not in supported_branches:
+            print(f"Branch atual: {branch or '(desanexada)'}")
+            print("Branches aceitas: main e feature/discord-studio-upgrade.")
+            print("Entre em uma dessas branches antes de atualizar.")
             pause()
             return
 
-        # Não atualizar por cima de alterações locais.
+        print("CANAL DE ATUALIZAÇÃO")
+        print("[1] Estável • main")
+        print("[2] Testes • feature/discord-studio-upgrade")
+        print(f"\nBranch atual: {branch}")
+        selected = live_input("Escolha o canal [1/2] > ", cfg).strip()
+        target_branch = {
+            "1": "main",
+            "2": "feature/discord-studio-upgrade"
+        }.get(selected)
+        if target_branch is None:
+            print("\nOpção inválida. Atualização cancelada.")
+            pause()
+            return
+        if target_branch != branch:
+            print(f"\nPara atualizar pelo canal escolhido, primeiro troque para:")
+            print(f"git -C {repo} switch {target_branch}")
+            print("Nenhum arquivo foi alterado.")
+            pause()
+            return
+
+        # Preservar alterações rastreadas e arquivos novos antes de atualizar.
         changes = git("status", "--porcelain")
-
         if changes:
-            print("Foram encontradas alterações locais no repositório.")
-            print("Atualização cancelada para proteger seus arquivos.")
-            pause()
-            return
+            print("Alterações locais encontradas.")
+            print("Criando backup temporário para atualizar sem apagar seus arquivos...")
+            saved = subprocess.run(
+                ["git", "-C", str(repo), "stash", "push", "--include-untracked",
+                 "-m", "NEXUS updater auto-backup"],
+                text=True,
+                capture_output=True
+            )
+            if saved.returncode != 0:
+                raise subprocess.CalledProcessError(
+                    saved.returncode, saved.args, saved.stdout, saved.stderr
+                )
+            remaining = git("status", "--porcelain")
+            if remaining:
+                print("\nNão foi possível deixar o repositório limpo com segurança.")
+                print("Nenhuma atualização foi aplicada. Suas alterações continuam no local.")
+                pause()
+                return
+            stash_ref = git("rev-parse", "refs/stash")
 
         print("Verificando atualizações no GitHub...\n")
-
         git("fetch", "--prune", "origin")
 
         local = git("rev-parse", "HEAD")
-        remote = git("rev-parse", "origin/main")
-
-        # Verificar se a versão local pode ser atualizada com segurança.
+        remote = git("rev-parse", f"origin/{target_branch}")
         relation = git(
-            "rev-list",
-            "--left-right",
-            "--count",
-            "HEAD...origin/main"
+            "rev-list", "--left-right", "--count", f"HEAD...origin/{target_branch}"
         )
-
         ahead, behind = map(int, relation.split())
 
         if ahead > 0:
             print("A versão local possui commits que não estão no GitHub.")
             print("Não é seguro atualizar automaticamente.")
+            restore_local_changes()
             pause()
             return
 
         update_available = local != remote
-
-        # Verificar se o programa instalado está sincronizado.
         installed_ok = (
             installed_file.is_file()
             and source_file.is_file()
@@ -884,61 +936,49 @@ def update_nexus(cfg):
         if not update_available and installed_ok:
             print("O Termux Nexus já está atualizado!")
             print("Repositório e programa instalado estão sincronizados.")
+            restore_local_changes()
             pause()
             return
 
         if update_available:
             print("Uma nova atualização foi encontrada!")
             print(f"Commits novos: {behind}")
-
             answer = live_input(
                 "\nDeseja atualizar? [S/N] > ",
                 cfg
             ).lower()
-
             if answer not in ("s", "sim"):
                 print("\nAtualização cancelada.")
+                restore_local_changes()
                 pause()
                 return
-
             print("\nBaixando atualização...\n")
-
-            git("pull", "--ff-only", "origin", "main")
-
-            # Confirmar que o Git chegou exatamente ao commit remoto.
+            git("pull", "--ff-only", "origin", target_branch)
             local = git("rev-parse", "HEAD")
-            remote = git("rev-parse", "origin/main")
-
+            remote = git("rev-parse", f"origin/{target_branch}")
             if local != remote:
-                print("\nERRO: o repositório não chegou à versão esperada.")
-                pause()
-                return
-
+                raise RuntimeError("O repositório não chegou à versão esperada.")
         else:
             print("O repositório já está atualizado.")
             print("O programa instalado está desatualizado.")
             print("Iniciando sincronização dos arquivos...\n")
 
-        # Executar o instalador.
-        print("\nInstalando arquivos...\n")
+        # Reaplicar os arquivos pessoais. Em caso de conflito, manter o backup
+        # no stash e não instalar uma árvore de trabalho parcialmente mesclada.
+        if not restore_local_changes():
+            pause()
+            return
 
+        print("\nInstalando arquivos...\n")
         subprocess.run(
             ["bash", str(repo / "install.sh")],
             check=True
         )
 
-        # Confirmar que o arquivo instalado realmente foi atualizado.
         if not installed_file.is_file():
-            print("\nERRO: o arquivo instalado não foi encontrado.")
-            print(f"Esperado em: {installed_file}")
-            pause()
-            return
-
+            raise RuntimeError(f"O arquivo instalado não foi encontrado: {installed_file}")
         if installed_file.read_bytes() != source_file.read_bytes():
-            print("\nERRO: o arquivo instalado não corresponde ao main.py.")
-            print("Verifique o install.sh.")
-            pause()
-            return
+            raise RuntimeError("O arquivo instalado não corresponde ao main.py. Verifique o install.sh.")
 
         print("\nAtualização concluída e verificada!")
         print(f"Commit: {local[:12]}")
@@ -949,13 +989,16 @@ def update_nexus(cfg):
         print("\nERRO durante a atualização.")
         print(f"Comando: {error.cmd}")
         print(f"Detalhes: {error.stderr or error.stdout or error}")
+        restore_local_changes()
 
     except FileNotFoundError:
         print("\nGit ou algum arquivo necessário não foi encontrado.")
         print("Verifique a instalação do Git e do Termux Nexus.")
+        restore_local_changes()
 
-    except OSError as error:
+    except (OSError, RuntimeError) as error:
         print(f"\nErro ao verificar os arquivos: {error}")
+        restore_local_changes()
 
     pause()
 
@@ -966,6 +1009,17 @@ def update_nexus(cfg):
 
 def main():
     cfg = load_config()
+
+    # Iniciar em segundo plano somente os bots marcados no Discord Studio.
+    try:
+        from modules.discord_runtime import start_autobots, notify_startup
+        startup_results = start_autobots()
+        if startup_results:
+            notify_startup(startup_results)
+            for bot_name, ok, message in startup_results:
+                log_event("Discord Auto Startup: " + bot_name + " — " + message)
+    except Exception as error:
+        log_event("Discord Auto Startup falhou: " + str(error))
 
     import sys
 
@@ -988,6 +1042,7 @@ def main():
         print("[8] NEXUS Discord Bot Studio")
         print("[9] NEXUS HUB • Central online")
         print("[10] NEXUS WORLD OF CHOICES • Aventura")
+        print("[11] NEXUS PLUGIN HUB • Extensões")
         print("[0] Sair")
 
         choice = live_input("\nNexus > ", cfg)
@@ -1029,6 +1084,10 @@ def main():
         elif choice == "10":
             log_event("Abriu NEXUS World of Choices")
             choice_world_menu(cfg)
+
+        elif choice == "11":
+            log_event("Abriu NEXUS Plugin Hub")
+            plugin_hub_menu(cfg)
 
         elif choice == "0":
             break
