@@ -121,9 +121,12 @@ def _safe_extract(archive, destination):
 
 
 def _validate_package(folder):
-    manifest = _manifest(folder)
-    if not manifest:
-        raise ValueError("plugin.json ausente ou inválido. O id deve corresponder ao nome da pasta.")
+    manifest = _read_json(folder / "plugin.json", None)
+    if not isinstance(manifest, dict):
+        raise ValueError("plugin.json ausente ou inválido.")
+    plugin_id = manifest.get("id")
+    if not isinstance(plugin_id, str) or not PLUGIN_ID.fullmatch(plugin_id):
+        raise ValueError("O id do plugin é inválido.")
     for key in ("name", "version", "description"):
         if not isinstance(manifest.get(key), str) or not manifest[key].strip():
             raise ValueError("plugin.json precisa conter name, version e description.")
