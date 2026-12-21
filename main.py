@@ -31,6 +31,7 @@ from modules.editor import run as editor_menu
 from modules.themes import run as themes_menu
 from modules.discord_studio import run as discord_studio_menu
 from modules.choice_world import run as choice_world_menu
+from modules.plugin_hub import run as plugin_hub_menu
 
 HOME = Path.home()
 CONFIG_DIR = Path(os.environ.get("XDG_CONFIG_HOME", HOME / ".config")) / "termux-nexus"
@@ -1041,6 +1042,7 @@ def main():
         print("[8] NEXUS Discord Bot Studio")
         print("[9] NEXUS HUB • Central online")
         print("[10] NEXUS WORLD OF CHOICES • Aventura")
+        print("[11] NEXUS PLUGIN HUB • Extensões")
         print("[0] Sair")
 
         choice = live_input("\nNexus > ", cfg)
@@ -1082,6 +1084,10 @@ def main():
         elif choice == "10":
             log_event("Abriu NEXUS World of Choices")
             choice_world_menu(cfg)
+
+        elif choice == "11":
+            log_event("Abriu NEXUS Plugin Hub")
+            plugin_hub_menu(cfg)
 
         elif choice == "0":
             break
