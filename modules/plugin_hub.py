@@ -149,7 +149,7 @@ def _backup_plugin(folder, plugin_id):
     return target
 
 
-def _install_archive(archive):
+def _install_archive(archive, expected_id=None):
     PLUGIN_DIR.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="nexus-plugin-") as temporary:
         extracted = Path(temporary) / "package"
@@ -157,6 +157,8 @@ def _install_archive(archive):
         _safe_extract(archive, extracted)
         manifest = _validate_package(extracted)
         plugin_id = manifest["id"]
+        if expected_id and plugin_id != expected_id:
+            raise ValueError("O id do pacote não corresponde ao plugin selecionado.")
         destination = PLUGIN_DIR / plugin_id
         if destination.exists():
             if not _confirm(f"Plugin {plugin_id} já existe. Criar backup e substituir?"):
@@ -180,6 +182,8 @@ def _download_https(url):
     with urllib.request.urlopen(request, timeout=20) as response:
         if response.status != 200:
             raise ValueError(f"Download retornou HTTP {response.status}.")
+        if not response.geturl().startswith("https://"):
+            raise ValueError("O servidor redirecionou para uma conexão não HTTPS.")
         data = response.read(MAX_ARCHIVE_BYTES + 1)
     if len(data) > MAX_ARCHIVE_BYTES:
         raise ValueError("Download excede o limite de 20 MB.")
@@ -230,7 +234,7 @@ def _catalog():
         with tempfile.NamedTemporaryFile(suffix=".zip") as temp:
             temp.write(package)
             temp.flush()
-            _install_archive(Path(temp.name))
+            _install_archive(Path(temp.name), expected_id=item["id"])
     except (OSError, ValueError, KeyError, UnicodeError, zipfile.BadZipFile) as error:
         print(f"Falha ao consultar/instalar catálogo: {error}")
 
@@ -392,7 +396,7 @@ def _update():
         with tempfile.NamedTemporaryFile(suffix=".zip") as temp:
             temp.write(package)
             temp.flush()
-            _install_archive(Path(temp.name))
+            _install_archive(Path(temp.name), expected_id=manifest["id"])
     except (OSError, ValueError, KeyError, zipfile.BadZipFile) as error:
         print(f"Falha na atualização: {error}")
 
